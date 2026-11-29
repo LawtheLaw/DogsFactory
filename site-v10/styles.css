@@ -236,7 +236,8 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   :root { --nav: 72px; }
   .nav-logo .logo { height: 46px; }
   /* mobile : on zoome dans l'image pour que les chiens remplissent le bas de l'écran */
-  .dogs { --dw: min(118vw, calc((100svh - var(--nav) - 16px) / 1.03)); }
+  .dogs { --dw: min(160vw, calc((100svh - var(--nav)) / .98)); bottom: calc(var(--dw) * -.03); }
+  .wall { display: none; }   /* mobile : pas de grand titre derrière, les chiens prennent toute la place */
   .hero-tag { left: var(--pad); right: var(--pad); bottom: 14px; max-width: none; text-align: center; text-wrap: balance; font-size: 14px; padding: 10px 14px; }
   .panel { top: calc(84px + var(--i, 0) * 10px); }
   .panel h3 { font-size: 12.4vw; }

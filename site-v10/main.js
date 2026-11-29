@@ -84,13 +84,20 @@
     const buildMask = () => {
       sctx.drawImage(video, 0, 0, G, G);
       const d = sctx.getImageData(0, 0, G, G).data;
-      const br = d[0], bgc = d[1], bb = d[2];          // le fond, au coin : exactement le bleu du site
-      bgFill = `rgb(${br},${bgc},${bb})`;
+      // le fond : médiane de deux zones en haut, à l'écart du bord (sur iPhone le tout premier pixel
+      // peut être faussé, et tout le cadre serait pris pour un chien → rectangle visible)
+      const sr = [], sg = [], sb = [];
+      for (let y = 3; y < 13; y++) for (const x0 of [3, G - 13]) for (let x = x0; x < x0 + 10; x++) {
+        const i = (y * G + x) * 4; sr.push(d[i]); sg.push(d[i + 1]); sb.push(d[i + 2]);
+      }
+      const med = a => a.sort((p, q) => p - q)[a.length >> 1];
+      const br = med(sr), bgc = med(sg), bb = med(sb);
+      bgFill = `rgb(${br},${bgc},${bb})`; bgRGB = [br, bgc, bb];
       const INF = 1e6;
       dist.fill(INF);
       for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
         const i = (y * G + x) * 4;
-        if (Math.abs(d[i] - br) + Math.abs(d[i + 1] - bgc) + Math.abs(d[i + 2] - bb) > 14) dist[(y + MO) * MW + x + MO] = 0;
+        if (Math.abs(d[i] - br) + Math.abs(d[i + 1] - bgc) + Math.abs(d[i + 2] - bb) > 20) dist[(y + MO) * MW + x + MO] = 0;
       }
       // les chiens continuent sous le cadre : la dernière ligne déborde vers le bas
       // distance (chanfrein 3-4, deux passes)
@@ -113,14 +120,58 @@
       }
       mctx.putImageData(mimg, 0, 0);
     };
-    let bgFill = 'rgb(70,118,246)';
+    let bgFill = 'rgb(70,118,246)', bgRGB = [70, 118, 246];
+    const SITE = [70, 118, 246];             // #4676F6, le bleu de la page
+    const FX = Math.round(PAD * S), FY = Math.round(PAD * S);   // position du cadre vidéo dans le canvas
+    // Safari iOS décode la vidéo avec des couleurs un peu décalées (et pas les mêmes selon le canvas) :
+    // le fond de la vidéo n'est plus le bleu de la page et le cadre se voit comme un rectangle.
+    // On mesure le fond là où la vidéo est réellement dessinée, puis on corrige le cadre seul
+    // (addition pour ce qui manque, multiplication pour ce qui dépasse) : il retombe sur le bleu exact.
+    const measure = () => {
+      const r = [], g = [], b = [];
+      for (const x of [FX + 30, FX + S - 54]) {
+        const p = ctx.getImageData(x, FY + 30, 24, 24).data;
+        for (let i = 0; i < p.length; i += 4) { r.push(p[i]); g.push(p[i + 1]); b.push(p[i + 2]); }
+      }
+      const med = a => a.sort((p, q) => p - q)[a.length >> 1];
+      return [med(r), med(g), med(b)];
+    };
+    const correct = got => {
+      const add = SITE.map((t, c) => Math.max(0, t - got[c]));
+      const mul = SITE.map((t, c) => Math.min(1, t / Math.max(1, got[c] + add[c])));
+      if (add.some(v => v > 0)) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = `rgb(${add.join(',')})`; ctx.fillRect(FX, FY, S, S);
+      }
+      if (mul.some(v => v < 1)) {
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.fillStyle = `rgb(${mul.map(v => Math.round(v * 255)).join(',')})`; ctx.fillRect(FX, FY, S, S);
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    };
+    // par sécurité, les bords du cadre (haut, gauche, droite) se fondent dans le bleu : jamais de ligne nette
+    const FEATHER = Math.round(S * .05);
+    const feather = () => {
+      ctx.globalCompositeOperation = 'destination-out';
+      const edge = (x0, y0, x1, y1, rx, ry, rw, rh) => {
+        const gr = ctx.createLinearGradient(x0, y0, x1, y1);
+        gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = gr; ctx.fillRect(rx, ry, rw, rh);
+      };
+      edge(0, FY, 0, FY + FEATHER, FX, FY, S, FEATHER);
+      edge(FX, 0, FX + FEATHER, 0, FX, FY, FEATHER, S);
+      edge(FX + S, 0, FX + S - FEATHER, 0, FX + S - FEATHER, FY, FEATHER, S);
+    };
     const draw = () => {
       if (useHalo) buildMask();
       ctx.globalCompositeOperation = 'source-over';
       ctx.clearRect(0, 0, cv.width, cv.height);
-      if (useHalo) { ctx.fillStyle = bgFill; ctx.fillRect(0, 0, cv.width, cv.height); }
-      ctx.drawImage(video, Math.round(PAD * S), Math.round(PAD * S), S, S);
+      ctx.drawImage(video, FX, FY, S, S);
       if (!useHalo) return;
+      correct(measure());
+      feather();
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = `rgb(${SITE.join(',')})`; ctx.fillRect(0, 0, cv.width, cv.height);
       ctx.globalCompositeOperation = 'destination-in';
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(mask, 0, 0, cv.width, cv.height);
