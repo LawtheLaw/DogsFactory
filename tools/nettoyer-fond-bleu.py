@@ -6,8 +6,9 @@ import numpy as np
 src, dst = sys.argv[1], sys.argv[2]
 SHIFT = float(sys.argv[3]) if len(sys.argv) > 3 else 0   # 0 = bleu de la vidéo · 1 = bleu du site
 SITE = np.array([70, 118, 246], np.float32)            # #4676F6
-N = 1440
-KEEP, BLEND = 3, 6            # px gardés d'origine autour des poils, puis fondu vers l'uni
+N = int(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'stream=width', '-of', 'csv=p=0', src],
+                       capture_output=True, text=True).stdout.split()[0])   # vidéo carrée : son côté
+KEEP, BLEND = round(3 * N / 1440), round(6 * N / 1440)   # px gardés d'origine autour des poils, puis fondu vers l'uni
 
 def shifts(a):
     p = np.pad(a, 1, mode='edge')
