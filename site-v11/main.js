@@ -71,56 +71,32 @@
     cv.width = Math.round((1 + 2 * PAD) * S); cv.height = Math.round((1 + PAD) * S);
     const ctx = cv.getContext('2d');
     const useHalo = new URLSearchParams(location.search).get('halo') !== '0';   // ?halo=0 : sans halo, pour comparer
-    const G = 200;                           // résolution du calcul du halo (px pour le côté de la vidéo)
-    const MW = Math.round((1 + 2 * PAD) * G), MH = Math.round((1 + PAD) * G), MO = Math.round(PAD * G);
+    // détourage serré (comme la v12) : chaque image, le fond bleu devient transparent et le texte derrière se voit
+    // jusqu'au bord des poils. Calculé à 540 px, avec un fondu court sur l'écart de couleur.
+    const G = 540;
     const sm = document.createElement('canvas'), sctx = sm.getContext('2d', { willReadFrequently: true });
     sm.width = G; sm.height = G;
     const mask = document.createElement('canvas'), mctx = mask.getContext('2d');
-    mask.width = MW; mask.height = MH;
-    const mimg = mctx.createImageData(MW, MH), md = mimg.data;
+    mask.width = G; mask.height = G;
+    const mimg = mctx.createImageData(G, G), md = mimg.data;
     for (let i = 0; i < md.length; i += 4) { md[i] = md[i + 1] = md[i + 2] = 255; }
-    const dist = new Float32Array(MW * MH);
-    const D0 = 3, D1 = 32;                   // en px de calcul : plein jusqu’à D0 (≈ 1,5 %), long fondu jusqu’à D1 (≈ 16 %)
+    const K0 = 22, K1 = 80;                  // écart au fond : transparent sous K0, plein au-dessus de K1
     const buildMask = () => {
       sctx.drawImage(video, 0, 0, G, G);
       const d = sctx.getImageData(0, 0, G, G).data;
-      // le fond : médiane de deux zones en haut, à l'écart du bord (sur iPhone le tout premier pixel
-      // peut être faussé, et tout le cadre serait pris pour un chien → rectangle visible)
-      const sr = [], sg = [], sb = [];
-      for (let y = 3; y < 13; y++) for (const x0 of [3, G - 13]) for (let x = x0; x < x0 + 10; x++) {
+      // le fond : médiane de deux zones en haut, à l'écart du bord (sur iPhone le tout premier pixel peut être faussé)
+      const sr = [], sg = [], sb = [], z = Math.round(G * .05), w = Math.round(G * .05);
+      for (let y = z; y < z + w; y++) for (const x0 of [z, G - z - w]) for (let x = x0; x < x0 + w; x++) {
         const i = (y * G + x) * 4; sr.push(d[i]); sg.push(d[i + 1]); sb.push(d[i + 2]);
       }
       const med = a => a.sort((p, q) => p - q)[a.length >> 1];
       const br = med(sr), bgc = med(sg), bb = med(sb);
-      bgFill = `rgb(${br},${bgc},${bb})`; bgRGB = [br, bgc, bb];
-      const INF = 1e6;
-      dist.fill(INF);
-      for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
-        const i = (y * G + x) * 4;
-        if (Math.abs(d[i] - br) + Math.abs(d[i + 1] - bgc) + Math.abs(d[i + 2] - bb) > 20) dist[(y + MO) * MW + x + MO] = 0;
-      }
-      // les chiens continuent sous le cadre : la dernière ligne déborde vers le bas
-      // distance (chanfrein 3-4, deux passes)
-      const a = 1, b = 1.4142;
-      for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
-        const k = y * MW + x; let v = dist[k];
-        if (x > 0) v = Math.min(v, dist[k - 1] + a);
-        if (y > 0) { v = Math.min(v, dist[k - MW] + a); if (x > 0) v = Math.min(v, dist[k - MW - 1] + b); if (x < MW - 1) v = Math.min(v, dist[k - MW + 1] + b); }
-        dist[k] = v;
-      }
-      for (let y = MH - 1; y >= 0; y--) for (let x = MW - 1; x >= 0; x--) {
-        const k = y * MW + x; let v = dist[k];
-        if (x < MW - 1) v = Math.min(v, dist[k + 1] + a);
-        if (y < MH - 1) { v = Math.min(v, dist[k + MW] + a); if (x < MW - 1) v = Math.min(v, dist[k + MW + 1] + b); if (x > 0) v = Math.min(v, dist[k + MW - 1] + b); }
-        dist[k] = v;
-      }
-      for (let k = 0, i = 3; k < dist.length; k++, i += 4) {
-        const t = Math.min(1, Math.max(0, (dist[k] - D0) / (D1 - D0)));
-        md[i] = 255 * (1 - t * t * (3 - 2 * t));
+      for (let i = 0; i < d.length; i += 4) {
+        const t = Math.min(1, Math.max(0, (Math.abs(d[i] - br) + Math.abs(d[i + 1] - bgc) + Math.abs(d[i + 2] - bb) - K0) / (K1 - K0)));
+        md[i + 3] = 255 * t * t * (3 - 2 * t);
       }
       mctx.putImageData(mimg, 0, 0);
     };
-    let bgFill = 'rgb(70,118,246)', bgRGB = [70, 118, 246];
     const SITE = [70, 118, 246];             // #4676F6, le bleu de la page
     const FX = Math.round(PAD * S), FY = Math.round(PAD * S);   // position du cadre vidéo dans le canvas
     // Safari iOS décode la vidéo avec des couleurs un peu décalées (et pas les mêmes selon le canvas) :
@@ -170,11 +146,9 @@
       if (!useHalo) return;
       correct(measure());
       feather();
-      ctx.globalCompositeOperation = 'destination-over';
-      ctx.fillStyle = `rgb(${SITE.join(',')})`; ctx.fillRect(0, 0, cv.width, cv.height);
       ctx.globalCompositeOperation = 'destination-in';
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(mask, 0, 0, cv.width, cv.height);
+      ctx.drawImage(mask, FX, FY, S, S);
       ctx.globalCompositeOperation = 'source-over';
     };
 

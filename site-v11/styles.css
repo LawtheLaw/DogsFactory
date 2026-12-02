@@ -93,6 +93,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* les chiens : la vidéo d'origine, sans découpe, dans un halo très serré recalculé à chaque image */
 .dogs { --dw: min(calc((100svh - var(--nav) - 32px) / 1.03), 80vw); position: absolute; left: 50%; bottom: calc(var(--dw) * .03); z-index: 2; width: calc(var(--dw) * 1.4); transform: translateX(-50%); pointer-events: none; }
 .dogs canvas { display: block; width: 100%; height: auto; }
+.wall-m { display: none; }
 .js .dogs { transform: translate(-50%, 30%); opacity: 0; }
 .js.is-in .dogs { transform: translateX(-50%); opacity: 1; transition: transform 1s .3s var(--ease), opacity .4s .3s; }
 .hero-tag { position: absolute; left: var(--pad); bottom: clamp(20px, 4svh, 40px); z-index: 3; max-width: 17em; padding: 12px 20px; border-radius: 16px; background: var(--yellow); color: var(--ink); font-weight: 700; line-height: 1.3; }
@@ -237,7 +238,16 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   .nav-logo .logo { height: 46px; }
   /* mobile : on zoome dans l'image pour que les chiens remplissent le bas de l'écran */
   .dogs { --dw: min(142vw, calc(100svh - var(--nav) - 90px)); bottom: max(calc(80px - var(--dw) * .035), calc((100svh - var(--nav) - var(--dw)) / 2 + 24px)); }   /* centrés entre le menu et le bandeau jaune, jamais dessous */
-  .wall { display: none; }   /* mobile : pas de grand titre derrière, les chiens prennent toute la place */
+  .wall { display: none; }   /* mobile : le grand titre est remplacé par les lignes décalées ci-dessous */
+  .wall-m { --fs: calc((100svh - var(--nav) - 60px) / 5 / .9); display: flex; flex-direction: column; justify-content: space-between; position: absolute; left: 0; right: 0; top: var(--nav); bottom: 60px; overflow: hidden; pointer-events: none; }
+  .wall-m span { display: block; white-space: nowrap; font: 800 var(--fs) / .9 var(--display); letter-spacing: -.035em; text-transform: uppercase; color: #5B86F8; }
+  .wall-m span:nth-child(1) { transform: translateX(-4%); }
+  .wall-m span:nth-child(2) { transform: translateX(-31%); }
+  .wall-m span:nth-child(3) { transform: translateX(-12%); }
+  .wall-m span:nth-child(4) { transform: translateX(-40%); }
+  .wall-m span:nth-child(5) { transform: translateX(-21%); }
+  .js .wall-m { opacity: 0; }
+  .js.is-in .wall-m { opacity: 1; transition: opacity .6s; }
   .hero-tag { left: var(--pad); right: var(--pad); bottom: 14px; max-width: none; text-align: center; text-wrap: balance; font-size: 14px; padding: 10px 14px; }
   .panel { top: calc(84px + var(--i, 0) * 10px); }
   .panel h3 { font-size: 12.4vw; }
